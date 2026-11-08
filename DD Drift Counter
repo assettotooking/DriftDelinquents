@@ -19,7 +19,7 @@
 -- Config
 ---------------------------------------------------------------------
 local CONFIG = {
-  startSpeed              = 30,    -- km/h needed before the script activates
+  startSpeed              = 40,    -- km/h needed before the script activates
   requiredSpeed           = 25,    -- km/h; below this the slow timer runs
   slowGraceSeconds        = 3,     -- seconds below requiredSpeed before the drift is cancelled
   scoreScale              = 0.1,   -- multiplier on driftInstantPoints (0.5 = half the points at every multiplier)
@@ -43,7 +43,7 @@ local CONFIG = {
   airtimeMinSeconds       = 0.25,  -- free-fall needed before it counts as airtime (ignores bumps/kerbs)
   airtimeGravityThreshold = 6,     -- m/s^2 of downward acceleration that counts as free-fall (gravity is 9.8)
   airtimePenaltyPerSecond = 0,   -- fraction of your score lost per second in the air (0.5 = half)
-  airtimeCancelSeconds    = 1.5,   -- this long in the air throws the whole drift away (0 = never)
+  airtimeCancelSeconds    = 2.5,   -- this long in the air throws the whole drift away (0 = never)
  
   -- Tandem: the header says TANDEM instead of DRIFT while another driver is sliding alongside you.
   -- (CSP has no tandem flag, so this is worked out from the other cars' position, speed and heading.)
@@ -58,7 +58,7 @@ local CONFIG = {
  
   -- Sound played when you set a new PB. The M key turns it on/off in game;
   -- soundOnByDefault is the state it starts in each session.
-  soundOnByDefault        = true,
+  soundOnByDefault        = false,
   pbSoundUrl              = 'https://drive.google.com/uc?export=download&id=1bVy43H8-qutb86P16NUCYqFJYSruLT65', -- drift_king_01.mp3
   pbSoundVolume           = 0.25,
 }
