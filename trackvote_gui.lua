@@ -50,7 +50,7 @@ local function drawVote()
 
   if not open then
     -- small button at the top centre
-    ui.toolWindow("trackVoteButton", vec2(screen.x / 2 - 90, 80), vec2(180, 44), false, true, function()
+    ui.transparentWindow("trackVoteButton", vec2(screen.x / 2 - 90, 80), vec2(180, 44), false, true, function()
       if ui.button("Track vote " .. clock .. "###openVote", vec2(-0.1, 28)) then open = true end
     end)
     return
@@ -59,9 +59,8 @@ local function drawVote()
   local size = vec2(360, 120 + #options * 44)
   local pos = vec2((screen.x - size.x) / 2, (screen.y - size.y) / 2)
 
-  ui.toolWindow("trackVoteGui", pos, size, false, true, function()
+  ui.transparentWindow("trackVoteGui", pos, size, false, true, function()
     ui.text("Vote for next track  " .. clock)
-    ui.separator()
 
     for _, o in ipairs(options) do
       local label = (voted == o.id and "> " or "") .. o.name .. "##vote" .. o.id
@@ -81,6 +80,8 @@ function script.drawUI()
   ui.pushStyleColor(ui.StyleColor.Button, c)
   ui.pushStyleColor(ui.StyleColor.ButtonHovered, shade(c, 1.25))
   ui.pushStyleColor(ui.StyleColor.ButtonActive, shade(c, 0.75))
+  ui.pushStyleVar(ui.StyleVar.FrameRounding, 12)
   drawVote()
+  ui.popStyleVar()
   ui.popStyleColor(3)
 end
