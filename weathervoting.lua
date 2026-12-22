@@ -57,8 +57,8 @@ local function drawVote()
 
   if not open then
     -- small button on the middle left
-    ui.transparentWindow("weatherVoteButton", vec2(20, screen.y / 2 - 40), vec2(130, 80), false, true, function()
-      if ui.button("Weather vote\n" .. clock .. "###openVote", vec2(-0.1, 60)) then open = true end
+    ui.transparentWindow("weatherVoteButton", vec2(20, screen.y / 2 - 22), vec2(180, 44), false, true, function()
+      if ui.button("Weather vote " .. clock .. "###openVote", vec2(-0.1, 28)) then open = true end
     end)
     return
   end
