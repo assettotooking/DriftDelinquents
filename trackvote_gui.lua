@@ -1,5 +1,6 @@
 -- Track vote GUI for AssettoServer's VotingPresetPlugin (CSP online script).
--- Reads the vote from server chat and sends /vt <number> when you click.
+-- Reads the vote from server chat and sends /vt <number> just before the vote ends.
+-- You can change your pick until then.
 
 local VOTE_DURATION = 100 -- same as VotingDurationSeconds in plugin_voting_preset_cfg.yml
 
@@ -14,9 +15,11 @@ local options = {}
 local timeLeft = 0
 local voted = nil
 local open = false
+local sent = false
+local SEND_AT = 1 -- seconds left when your pick is sent
 
 local function reset()
-  options, timeLeft, voted, open = {}, 0, nil, false
+  options, timeLeft, voted, open, sent = {}, 0, nil, false, false
 end
 
 ac.onChatMessage(function(message, senderCarIndex)
@@ -39,6 +42,10 @@ end)
 function script.update(dt)
   if timeLeft > 0 then
     timeLeft = timeLeft - dt
+    if voted ~= nil and not sent and timeLeft <= SEND_AT then
+      sent = true
+      ac.sendChatMessage("/vt " .. voted)
+    end
     if timeLeft <= 0 then reset() end
   end
 end
@@ -64,14 +71,12 @@ local function drawVote()
 
     for _, o in ipairs(options) do
       local label = (voted == o.id and "> " or "") .. o.name .. "##vote" .. o.id
-      if ui.button(label, vec2(-0.1, 36)) and voted == nil then
-        voted = o.id
-        ac.sendChatMessage("/vt " .. o.id)
-      end
+      if ui.button(label, vec2(-0.1, 36)) and not sent then voted = o.id end
     end
 
     if ui.button("Close", vec2(-0.1, 28)) then open = false end
-    if voted ~= nil then ui.text("Vote sent") end
+    if sent then ui.text("Vote sent")
+    elseif voted ~= nil then ui.text("Sends at 0:01, you can still change") end
   end)
 end
 
