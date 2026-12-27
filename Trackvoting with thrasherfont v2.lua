@@ -52,7 +52,11 @@ ac.onChatMessage(function(message, senderCarIndex)
   return false -- keep the message visible in chat
 end)
 
+local animTime, frameTime = 0, 0 -- drive the hover wobble
+local wobble = {} -- per item: 0 is still, 1 is full shake
+
 function script.update(dt)
+  animTime, frameTime = animTime + dt, dt
   if timeLeft > 0 then
     timeLeft = timeLeft - dt
     if voted ~= nil and not sent and timeLeft <= SEND_AT then
@@ -120,12 +124,18 @@ local function slab(id, text, size, tilt, picked, small, colWidth)
 
   local pos = start + vec2((width - m.x) / 2, (height - m.y) / 2)
   local color = (picked or hovered) and config.HOVER_COLOR or config.TEXT_COLOR
-  if hovered then pos = pos + vec2(math.random(-2, 2), math.random(-2, 2)) end
+
+  local k = 0
+  if id then -- ease the shake in and out over about a fifth of a second
+    k = math.max(0, math.min(1, (wobble[id] or 0) + (hovered and frameTime or -frameTime) * 5))
+    wobble[id] = k
+  end
+  pos = pos + vec2(math.sin(animTime * 26) * 1.5 * k, math.sin(animTime * 21 + 1) * k)
 
   ui.beginRotation()
   outlined(text, size, pos, color)
   if picked then slash(pos, m) end
-  ui.endRotation(90 + tilt) -- 90 means no rotation
+  ui.endRotation(90 + tilt + math.sin(animTime * 23) * 1.2 * k) -- 90 means no rotation
   ui.popDWriteFont()
   return clicked
 end
