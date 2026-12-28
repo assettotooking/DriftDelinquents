@@ -43,6 +43,7 @@ local CONFIG = ac.configValues({
   multiplierDrop          = 20,    -- how far the multiplier sits below the middle of the points (0 = middle, -20 = higher)
   textColor               = rgbm(0.65, 0.01, 0.96, 1), -- DRIFTING and the points, logo purple
   tandemColor             = rgbm(0.54, 0.81, 0.94, 1), -- TANDEM, baby blue
+  idleDarken              = 0.4,   -- how much darker the counter is when you are not drifting (0 = same as drifting, 1 = black)
   highlightColor          = rgbm(0.86, 0.66, 1, 1),    -- NEW PB, hovered buttons and the leaderboard's top 3
   labelColor              = rgbm(0.45, 0.8, 1, 1),     -- multiplier and small text, light blue
   fontZip                 = 'https://raw.githubusercontent.com/assettotooking/DriftDelinquents/main/gothic_timer_assets.zip',
@@ -94,6 +95,7 @@ local BAR_H = 48                 -- height of the hover buttons
 local MSG_H = 170                 -- room for the messages under the counter
 
 local WHITE = rgbm(1, 1, 1, 1)
+local BLACK = rgbm(0, 0, 0, 1)
 local RED   = rgbm(1, 0.3, 0.2, 1) -- same red as the timer's warning
 local GREY  = rgbm(0.8, 0.8, 0.85, 1)
 
@@ -114,6 +116,7 @@ local tandemTimer, tandemActive = 0, false
 
 local warning = nil         -- short text shown under the points, e.g. "WHEEL OUT"
 local pbFlash = 0
+local idleFade = 1          -- the idle look fades in after a drift
 local uiVisible, uiMoveMode, uiHovered = true, false, false
 local soundEnabled = CONFIG.soundOnByDefault
 local boardOpen = false
@@ -175,15 +178,29 @@ local defaults = {
   posX = -1, posY = -1, scale = -1, -- where the old counter kept its spot
   [PB] = 0, [PB_CAR] = '', [LAPS] = 0,
 }
--- if storage is not available, a plain table keeps everything working until you leave
-local store = defaults
-do
-  local ok, s = pcall(function()
+local function openStorage()
+  local ok, st = pcall(function()
     local st = ac.storage(defaults)
     assert(type(st.ddX) == 'number' and type(st[PB]) == 'number')
     return st
   end)
-  if ok then store = s end
+  return ok and st or nil
+end
+
+-- All servers with this script share one save spot, so a player is the same person with the
+-- same laps and PBs on each of them (needs CSP 0.2.4, older ones keep it per server).
+local store
+do
+  local before = {}
+  local perServer = openStorage()
+  for k, v in pairs(defaults) do before[k] = perServer and perServer[k] or v end
+  pcall(function() ac.storageSetPath('drift_delinquents') end)
+  -- if storage is not available, a plain table keeps everything working until you leave
+  store = openStorage() or table.clone(defaults)
+  -- take over what was saved before the save spot was shared
+  for k, v in pairs(defaults) do
+    if store[k] == v and before[k] ~= v then store[k] = before[k] end
+  end
 end
 
 -- CSP scripts can't see Steam IDs, so each PC gets its own random id. It only tells
@@ -632,12 +649,12 @@ local function drawWord(word, centerY, width, color, s)
 end
 
 -- The points, with the multiplier on top of their right end: half over the last number, half next to it.
-local function drawScore(points, combo, width, color, alpha, s)
+local function drawScore(points, combo, width, color, alpha, s, multColor)
   local text = string.format('%gx', math.ceil(combo * 10) / 10)
   local size, m = 36 * s, nil
   withFont(bigFont, function() m = ui.measureDWriteText(text, size) end)
   local right = drawNumber(formatInt(points), 74 * s, width / 2, 88 * s, width * 0.96 - m.x, faded(color, alpha), 2.2 * s)
-  line(bigFont, text, size, right, (88 + CONFIG.multiplierDrop) * s, 0.5, width, faded(CONFIG.labelColor, alpha), 2.2 * s)
+  line(bigFont, text, size, right, (88 + CONFIG.multiplierDrop) * s, 0.5, width, faded(multColor or CONFIG.labelColor, alpha), 2.2 * s)
 end
 
 ---------------------------------------------------------------------
@@ -706,6 +723,10 @@ local function drawCounter()
     elseif uiMoveMode then
       drawScore(12345, 5, w, CONFIG.textColor, 1, s)
       drawWord('DRIFTING', 30 * s, w, CONFIG.textColor, s)
+    elseif idleFade > 0 then -- not drifting: the same layout, darker and still
+      local dark = mix(CONFIG.textColor, BLACK, CONFIG.idleDarken)
+      drawScore(0, 1, w, dark, idleFade, s, mix(CONFIG.labelColor, BLACK, CONFIG.idleDarken))
+      drawWord('DRIFT', 30 * s, w, faded(dark, idleFade), s)
     end
 
     if warning then
@@ -865,6 +886,7 @@ function script.update(dt)
   shownPoints = math.applyLag(shownPoints, driftPoints, 0.85, dt)
   shake = math.applyLag(shake, shakeAmount(driftPoints), 0.92, dt) -- eases in and out
   pbFlash = math.max(0, pbFlash - dt * 0.4)
+  idleFade = (wasDrifting or result) and 0 or math.min(1, idleFade + dt * 3)
   if result then
     result.left = result.left - dt
     if result.left <= 0 then result = nil end
