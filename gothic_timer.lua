@@ -24,7 +24,7 @@
        BACKGROUND_URL = ""
        POS_X = 0.5
        POS_Y = 0.03
-       SCALE = 1.0
+       SCALE = 0.77
        BG_DARKEN = 0.45
 
      Every setting is optional. Anything you leave out uses the default
@@ -46,6 +46,8 @@
   SCALE                 Default size of the panel.
   BG_DARKEN             0 - 1, how much the background image is darkened so the
                         text stays readable.
+  VOTE_SECONDS          How long a track vote lasts. Only used to clear the vote text
+                        if the server's "Track vote ended" message is missed.
   OVERLAP               How far the timer numbers slide over each other.
                         0 = side by side, 0.2 = default, 0.35 = very tight.
   FONT                  Used for the mouse help text, and for everything until the
@@ -64,9 +66,11 @@ local cfg = ac.configValues({
   FONT_ZIP = 'https://raw.githubusercontent.com/assettotooking/DriftDelinquents/main/gothic_timer_assets.zip',
   POS_X = 0.95,
   POS_Y = 0.02,
-  SCALE = 0.90,
+  SCALE = 0.77,
   BG_DARKEN = 0.45,
-  ACCENT_COLOR = rgbm(0.55, 0.15, 0.85, 1),
+  TEXT_COLOR = rgbm(0.65, 0.01, 0.96, 1),  -- server name and numbers, same purple as the vote app
+  LABEL_COLOR = rgbm(0.45, 0.8, 1, 1),     -- "MAP SWITCHES IN", light blue
+  VOTE_SECONDS = 100,                      -- same as VOTE_DURATION in the track voting script
 })
 
 local sim = ac.getSim()
@@ -167,6 +171,22 @@ do
   end)
   if not ok then ac.warn('[GothicTimer] font loading failed: ' .. tostring(err)) end
 end
+
+---------------------------------------------------------------------------
+-- Track vote (same server messages the track voting script listens to)
+---------------------------------------------------------------------------
+
+local voteLeft = 0 -- above 0 while a track vote is running
+
+ac.onChatMessage(function(message, senderCarIndex)
+  if senderCarIndex ~= -1 then return false end -- server messages only
+  if message:find('Vote for next track', 1, true) then
+    voteLeft = (tonumber(cfg.VOTE_SECONDS) or 100) + 5
+  elseif message:find('Track vote ended', 1, true) then
+    voteLeft = 0
+  end
+  return false -- keep the message visible in chat
+end)
 
 ---------------------------------------------------------------------------
 -- Time keeping
@@ -378,7 +398,7 @@ local function drawPanel()
 
     drawBackground(size)
 
-    local accent = cfg.ACCENT_COLOR
+    local accent = cfg.TEXT_COLOR
     local remaining = state.remaining
     local inWarning = remaining ~= nil and remaining <= cfg.WARNING_SECONDS
     local ended = remaining ~= nil and remaining <= 0
@@ -392,7 +412,7 @@ local function drawPanel()
     name = string.upper(name)
     if bigFont then name = '{' .. name .. '}' end -- { and } are the thorn wings in DD Timer
     -- timer (pulses red once the warning time is reached)
-    local timerColor = rgbm.colors.white
+    local timerColor = cfg.TEXT_COLOR
     if inWarning then
       local pulse = 0.55 + 0.45 * math.sin(os.clock() * 6)
       timerColor = rgbm(1, 0.25 + 0.2 * (1 - pulse), 0.2, 1)
@@ -402,8 +422,9 @@ local function drawPanel()
     drawTimer(bigFont, timerText, 74 * s, 98 * s, timerColor, size.x)
 
     local label = ended and 'MAP SWITCHING' or 'MAP SWITCHES IN'
-    textFitted(smallFont, label, 19 * s, 51 * s, rgbm(0.86, 0.66, 1, 1), size.x)
-    textFitted(bigFont, name, 24 * s, 20 * s, rgbm.colors.white, size.x)
+    if voteLeft > 0 then label = 'TRACKVOTING IN PROGRESS' end
+    textFitted(smallFont, label, 19 * s, 51 * s, cfg.LABEL_COLOR, size.x)
+    textFitted(bigFont, name, 24 * s, 20 * s, cfg.TEXT_COLOR, size.x)
 
     -- mouse: move / resize / reset
     local hovered = ui.windowHovered()
@@ -427,6 +448,7 @@ end
 
 function script.update(dt)
   tick()
+  if voteLeft > 0 then voteLeft = voteLeft - dt end
 
   -- save a moment after the player stops scrolling to resize
   if saveTimer > 0 and not dragging and not resizing then
