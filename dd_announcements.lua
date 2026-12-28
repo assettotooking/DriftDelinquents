@@ -8,7 +8,7 @@ local DURATION = 7       -- seconds each message stays up
 local POSITION_Y = 0.30  -- 0 = top of the screen, 0.5 = middle
 local TEXT_SIZE = 64
 local WARNING_TITLE = "ADMIN WARNING"
-local ONLY_SAY = false   -- true = only show /say messages, false = all server messages
+local ONLY_SAY = true      -- true = only admin /say messages and warnings, false = all server messages
 local MAX_LENGTH = 160   -- longer server messages (like /help lists) stay in chat only
 
 -- server messages containing any of these stay in chat only
