@@ -53,6 +53,7 @@ local CONFIG = ac.configValues({
   requiredSpeed           = 25,    -- km/h; below this the slow timer runs
   slowGraceSeconds        = 3,     -- seconds below requiredSpeed before the drift is cancelled
   scoreScale              = 0.1,   -- multiplier on the points (0.5 = half)
+  transitionsPerMultiplier = 4,    -- transitions needed for every extra 1x (1 = every transition, like the game)
   maxMultiplier           = 50,    -- the multiplier, and what it pays, stops growing here
   reorientMaxSpeed        = 15,    -- km/h
 
@@ -463,14 +464,15 @@ local function updateDrift(car, dt)
       comboOffset = comboOffset + (lastCounter - counter)
     end
     lastCounter = counter
-    driftCombo = math.min(CONFIG.maxMultiplier, counter + comboOffset)
+    local transitions = counter + comboOffset - 1
+    driftCombo = math.min(CONFIG.maxMultiplier, 1 + math.floor(transitions / math.max(1, CONFIG.transitionsPerMultiplier)))
 
     if airborne then
       driftPoints = driftPoints * math.max(0, 1 - CONFIG.airtimePenaltyPerSecond * dt)
     else
-      -- above the cap the game's multiplier keeps climbing, so scale its points back down to it
-      local capFactor = counter > CONFIG.maxMultiplier and CONFIG.maxMultiplier / counter or 1
-      driftPoints = driftPoints + car.driftInstantPoints * dt * CONFIG.scoreScale * capFactor
+      -- the game's points already have its own multiplier in them, so swap that one for ours
+      local multFactor = driftCombo / counter
+      driftPoints = driftPoints + car.driftInstantPoints * dt * CONFIG.scoreScale * multFactor
     end
   elseif wasDrifting and not holding then
     local lost = outsideViolation or airCancel or tooSlow
