@@ -33,6 +33,11 @@
 local CONFIG = ac.configValues({
   leaderboardUrl          = '',    -- web app link from dd_leaderboard.gs
 
+  -- Resetting the leaderboard: raise the number (on every server), restart, then clear the
+  -- column in the Google Sheet. Without this the players' games would send their old scores again.
+  driftSeason             = 1,     -- best drifts
+  lapSeason               = 1,     -- total laps
+
   -- Look
   posX                    = 0.02,  -- default position, as a fraction of the free screen space (0 = left, 1 = right)
   posY                    = 0.04,  -- (0 = top, 1 = bottom)
@@ -172,7 +177,9 @@ local TRACK_NAME = ac.getTrackName()
 if not TRACK_NAME or TRACK_NAME == '' then TRACK_NAME = TRACK_ID end
 
 local KEY = (TRACK_ID:gsub('[^%w]', '_')):sub(1, 60)
-local PB, PB_CAR, LAPS = 'pb_' .. KEY, 'pbcar_' .. KEY, 'laps_' .. KEY
+local function season(n) return n > 1 and string.format('_s%d', n) or '' end
+local PB, PB_CAR = 'pb_' .. KEY .. season(CONFIG.driftSeason), 'pbcar_' .. KEY .. season(CONFIG.driftSeason)
+local LAPS = 'laps_' .. KEY .. season(CONFIG.lapSeason)
 
 local defaults = {
   ddX = -1, ddY = -1, ddScale = -1, playerId = '',
