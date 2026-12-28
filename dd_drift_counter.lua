@@ -43,11 +43,13 @@ local CONFIG = ac.configValues({
   posY                    = 0.04,  -- (0 = top, 1 = bottom)
   scale                   = 1,     -- default size
   shakeMaxPoints          = 50000, -- points at which DRIFTING / TANDEM shakes the hardest
+  shakeSpeed              = 1,     -- 0.5 = half as fast, 1.5 = faster
   shakeStrength           = 1,     -- 0 = no shake, 2 = twice as wild
   overlap                 = 0.2,   -- how far the numbers slide over each other, same as the timer
   multiplierDrop          = 20,    -- how far the multiplier sits below the middle of the points (0 = middle, -20 = higher)
   textColor               = rgbm(0.65, 0.01, 0.96, 1), -- DRIFTING and the points, logo purple
-  tandemColor             = rgbm(0.54, 0.81, 0.94, 1), -- TANDEM, baby blue
+  tandemColor             = rgbm(0.54, 0.81, 0.94, 1), -- TANDEM and LEADER, baby blue
+  trainColorSeconds       = 0.5,   -- DRIFT TRAIN switches between textColor and tandemColor this often
   idleDarken              = 0.4,   -- how much darker the counter is when you are not drifting (0 = same as drifting, 1 = black)
   highlightColor          = rgbm(0.86, 0.66, 1, 1),    -- NEW PB, hovered buttons and the leaderboard's top 3
   labelColor              = rgbm(0.45, 0.8, 1, 1),     -- multiplier and small text, light blue
@@ -82,6 +84,7 @@ local CONFIG = ac.configValues({
   tandemDistance          = 6,     -- m; 0 = never show TANDEM
   tandemMinAngle          = 15,    -- degrees of slip for the other car to count as sliding
   tandemMinSpeed          = 30,    -- km/h
+  trainMinCars            = 5,     -- this many cars together (you included) is a DRIFT TRAIN
   tandemGraceSeconds      = 2.0,   -- TANDEM sticks this long after the other car drops out
 
   -- Laps
@@ -118,7 +121,7 @@ local outsideTimer = 0
 local collisionTimer, lastCollisionTime = 0, -math.huge
 local comboOffset, lastCounter = 0, 1 -- keeps your streak if the game resets its own combo after a hit
 local airTimer, prevVy = 0, nil
-local tandemTimer, tandemActive = 0, false
+local tandemTimer, trainTimer, leading = 0, 0, false
 
 local warning = nil         -- short text shown under the points, e.g. "WHEEL OUT"
 local pbFlash = 0
@@ -344,12 +347,18 @@ end
 ---------------------------------------------------------------------
 -- Drift lifecycle
 ---------------------------------------------------------------------
+local function driftWord()
+  if trainTimer > 0 then return 'DRIFT TRAIN' end
+  if tandemTimer > 0 then return leading and 'LEADER' or 'TANDEM' end
+  return 'DRIFTING'
+end
+
 -- bank = false throws the drift away, true saves it if it beats your PB
 local function endDrift(bank)
   if driftPoints >= 1 then
     local isPb = bank and math.floor(driftPoints) > store[PB]
     result = {
-      word = isPb and 'NEW PB' or (tandemActive and 'TANDEM' or 'DRIFTING'),
+      word = isPb and 'NEW PB' or driftWord(),
       points = driftPoints, combo = driftCombo, left = 3,
       color = not bank and RED or (isPb and CONFIG.highlightColor or CONFIG.textColor),
     }
@@ -375,38 +384,70 @@ local function updateAirtime(car, dt)
   return airTimer > CONFIG.airtimeMinSeconds
 end
 
--- Another driver sliding close to you and heading the same way. Slip angle = angle
--- between a car's heading and the way it is actually moving.
-local TANDEM_MAX_ANGLE = 110 -- beyond this the other car is spinning, not drifting alongside
+-- Slip angle = angle between a car's heading and the way it is actually moving.
+local TANDEM_MAX_ANGLE = 110 -- beyond this the other car is spinning, not drifting
 
-local function slidingAlongside(car, other)
-  local dx, dz = other.position.x - car.position.x, other.position.z - car.position.z
-  if dx * dx + dz * dz > CONFIG.tandemDistance * CONFIG.tandemDistance then return false end
-  local vx, vz = other.velocity.x, other.velocity.z
-  if vx * car.velocity.x + vz * car.velocity.z <= 0 then return false end
+local function isSliding(car)
+  local vx, vz = car.velocity.x, car.velocity.z
   if math.sqrt(vx * vx + vz * vz) < CONFIG.tandemMinSpeed / 3.6 then return false end
-  local lx, lz = other.look.x, other.look.z
+  local lx, lz = car.look.x, car.look.z
   local angle = math.deg(math.abs(math.atan2(lx * vz - lz * vx, lx * vx + lz * vz)))
   return angle >= CONFIG.tandemMinAngle and angle <= TANDEM_MAX_ANGLE
 end
 
-local function updateTandem(car, dt)
-  local found = false
-  if wasDrifting and CONFIG.tandemDistance > 0 then
-    for i = 1, ac.getSim().carsCount - 1 do -- car 0 is you
-      local other = ac.getCar(i)
-      if other and other.isConnected and slidingAlongside(car, other) then
-        found = true
-        break
-      end
+-- Close together and going the same way.
+local function isAlongside(a, b)
+  local dx, dz = b.position.x - a.position.x, b.position.z - a.position.z
+  return dx * dx + dz * dz <= CONFIG.tandemDistance * CONFIG.tandemDistance
+    and a.velocity.x * b.velocity.x + a.velocity.z * b.velocity.z > 0
+end
+
+-- Everyone you are drifting with: the cars next to you, the cars next to those, and so on.
+local function findGroup(car)
+  local others = {}
+  for i = 1, ac.getSim().carsCount - 1 do -- car 0 is you
+    local other = ac.getCar(i)
+    if other and other.isConnected and isSliding(other) then others[#others + 1] = other end
+  end
+  local group, at = { car }, 1
+  while at <= #group do
+    for i = #others, 1, -1 do
+      if isAlongside(group[at], others[i]) then group[#group + 1] = table.remove(others, i) end
     end
+    at = at + 1
   end
-  if found then
-    tandemTimer = CONFIG.tandemGraceSeconds
-  else
-    tandemTimer = wasDrifting and math.max(0, tandemTimer - dt) or 0
+  return group
+end
+
+-- How many metres the front car of the group is ahead of you, negative if you are in front.
+local function gapToFront(car, group)
+  local vx, vz = car.velocity.x, car.velocity.z
+  local speed = math.max(0.1, math.sqrt(vx * vx + vz * vz))
+  local gap = -math.huge
+  for i = 2, #group do
+    local p = group[i].position
+    gap = math.max(gap, ((p.x - car.position.x) * vx + (p.z - car.position.z) * vz) / speed)
   end
-  tandemActive = tandemTimer > 0
+  return gap
+end
+
+local function updateTandem(car, dt)
+  if not wasDrifting or CONFIG.tandemDistance <= 0 then
+    tandemTimer, trainTimer, leading = 0, 0, false
+    return
+  end
+  local wasTandem = tandemTimer > 0
+  tandemTimer, trainTimer = math.max(0, tandemTimer - dt), math.max(0, trainTimer - dt)
+  local group = findGroup(car)
+  if #group < 2 then return end
+
+  tandemTimer = CONFIG.tandemGraceSeconds
+  if #group >= CONFIG.trainMinCars then trainTimer = CONFIG.tandemGraceSeconds end
+  -- door to door the front changes all the time, so LEADER only switches at 1 m or more
+  local gap = gapToFront(car, group)
+  if not wasTandem then leading = gap < 0
+  elseif gap < -1 then leading = true
+  elseif gap > 1 then leading = false end
 end
 
 ---------------------------------------------------------------------
@@ -647,13 +688,17 @@ local function drawWord(word, centerY, width, color, s)
   local size = 46 * s
   withFont(bigFont, function()
     local m = ui.measureDWriteText(word, size)
-    -- slow waves on top of each other: a smooth sway that never looks like a loop
-    local k, t = shake * CONFIG.shakeStrength, uptime
-    local jx = (math.sin(t * 19) + math.sin(t * 11.3 + 2)) * 0.5 * 7 * s * k
-    local jy = (math.sin(t * 16.1 + 1) + math.sin(t * 23.7 + 4)) * 0.5 * 5 * s * k
+    if m.x > width * 0.9 then
+      size = size * width * 0.9 / m.x
+      m = ui.measureDWriteText(word, size)
+    end
+    -- quick waves on top of each other: mostly sideways, only a little up and down
+    local k, t = shake * CONFIG.shakeStrength, uptime * CONFIG.shakeSpeed
+    local jx = (math.sin(t * 37) + math.sin(t * 23.3 + 2)) * 0.5 * 5.5 * s * k
+    local jy = (math.sin(t * 31.1 + 1) + math.sin(t * 43.7 + 4)) * 0.5 * 2.2 * s * k
     ui.beginRotation()
     outlined(word, size, vec2((width - m.x) / 2 + jx, centerY - m.y / 2 + jy), color, 2 * s)
-    ui.endPivotRotation(90 + math.sin(t * 13.7) * 3.5 * k, vec2(width / 2, centerY)) -- 90 means no rotation
+    ui.endPivotRotation(90 + math.sin(t * 27.7) * 1.8 * k, vec2(width / 2, centerY)) -- 90 means no rotation
   end)
 end
 
@@ -713,6 +758,14 @@ local function drawButtons()
   end)
 end
 
+local function wordColor()
+  if trainTimer > 0 then
+    local blue = math.floor(uptime / math.max(0.2, CONFIG.trainColorSeconds)) % 2 == 1
+    return blue and CONFIG.tandemColor or CONFIG.textColor
+  end
+  return tandemTimer > 0 and CONFIG.tandemColor or CONFIG.textColor
+end
+
 local function drawCounter()
   local s = uiScale
   local w = PANEL_W * s
@@ -724,7 +777,7 @@ local function drawCounter()
 
     if wasDrifting then
       drawScore(shownPoints, driftCombo, w, CONFIG.textColor, 1, s)
-      drawWord(tandemActive and 'TANDEM' or 'DRIFTING', 30 * s, w, tandemActive and CONFIG.tandemColor or CONFIG.textColor, s)
+      drawWord(driftWord(), 30 * s, w, wordColor(), s)
     elseif result then
       local a = math.min(1, result.left)
       drawScore(result.points, result.combo, w, result.color, a, s)
