@@ -60,7 +60,7 @@ local CONFIG = ac.configValues({
   requiredSpeed           = 25,    -- km/h; below this the slow timer runs
   slowGraceSeconds        = 3,     -- seconds below requiredSpeed before the drift is cancelled
   scoreScale              = 0.1,   -- multiplier on the points (0.5 = half)
-  transitionsPerMultiplier = 4,    -- transitions needed for every extra 1x (1 = every transition, like the game)
+  transitionsPerMultiplier = 3,    -- transitions needed for every extra 1x (1 = every transition, like the game)
   maxMultiplier           = 50,    -- the multiplier, and what it pays, stops growing here
   reorientMaxSpeed        = 15,    -- km/h
 
