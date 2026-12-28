@@ -84,7 +84,7 @@ local CONFIG = ac.configValues({
   tandemDistance          = 6,     -- m; 0 = never show TANDEM
   tandemMinAngle          = 15,    -- degrees of slip for the other car to count as sliding
   tandemMinSpeed          = 30,    -- km/h
-  trainMinCars            = 5,     -- this many cars together (you included) is a DRIFT TRAIN
+  trainMinCars            = 4,     -- this many cars together (you included) is a DRIFT TRAIN
   tandemGraceSeconds      = 2.0,   -- TANDEM sticks this long after the other car drops out
 
   -- Laps
