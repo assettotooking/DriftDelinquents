@@ -4,7 +4,7 @@
 -- The number of maps is set on the server: VoteChoices in plugin_voting_preset_cfg.yml
 
 local VOTE_DURATION = 100 -- same as VotingDurationSeconds in plugin_voting_preset_cfg.yml
-local SERVER_NAME = "GT3 SERVER" -- small line above the title, "" hides it
+local SERVER_NAME = "" -- line above the title. Empty uses the real server name, or type your own text here
 local MAX_ROWS = 8 -- rows on screen at once, two maps per row
 local SORT_BY_NAME = true -- A to Z, with "Stay on current track" first
 
@@ -80,6 +80,18 @@ function script.update(dt)
     end
     if timeLeft <= 0 then reset() end
   end
+end
+
+-- the name from the server's config, without the "ℹ8081" port tag AssettoServer adds
+local shownName = SERVER_NAME
+local function serverName()
+  if shownName == "" then
+    local ok, name = pcall(ac.getServerName)
+    if ok and type(name) == "string" then
+      shownName = name:gsub("%s*ℹ%d*.*$", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    end
+  end
+  return shownName
 end
 
 local function pickedName()
@@ -213,8 +225,9 @@ local function drawList(screen)
 
     -- header
     chequers(28 * s, 34 * s, 16 * s, 2, 4, 18 * s)
-    if SERVER_NAME ~= "" then
-      text(plain, SERVER_NAME, 18 * s, 92 * s, 41 * s, 0, 300 * s, GREY)
+    local name = serverName()
+    if name ~= "" then
+      text(plain, name, 18 * s, 92 * s, 41 * s, 0, w - (cols == 2 and 500 or 290) * s, GREY)
       text(wide, "NEXT TRACK", 34 * s, 90 * s, 77 * s, 0, 330 * s, WHITE)
     else
       text(wide, "NEXT TRACK", 34 * s, 90 * s, 66 * s, 0, 330 * s, WHITE)
