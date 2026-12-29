@@ -8,6 +8,9 @@
     - Hold left mouse button and drag      -> move the panel
     - Mouse wheel, or drag the bottom-right corner -> make it bigger / smaller
     - Double-click                          -> reset to the default position/size
+    - HIDE button (top-right corner)        -> hide the timer
+  When it is hidden, hover the same spot and click SHOW to get it back.
+  It is also back after a rejoin or map switch.
   POS_X / POS_Y / SCALE below are only the defaults for players who haven't
   moved it yet (and what double-click resets to).
 
@@ -95,6 +98,7 @@ local fallbackTimer = 0
 local live = { posX = cfg.POS_X, posY = cfg.POS_Y, scale = cfg.SCALE }
 local saveTimer = 0          -- kept only so the rest of the code doesn’t explode
 local dragging, resizing = false, false
+local hidden, hiddenFor = false, 0 -- hiddenFor = seconds since HIDE was clicked
 
 local function savePosition()
   -- intentionally empty – we don’t want to remember your shitty placement
@@ -315,16 +319,42 @@ local function drawBackground(size)
   end
 end
 
+-- HIDE / SHOW button in the top-right corner of the panel.
+local HIDE_HINT_SECONDS = 5
+
+local function hideButtonSize()
+  return vec2(58 * live.scale, 24 * live.scale)
+end
+
+local function drawHideButton(text, p1, p2, hot)
+  local s = live.scale
+  ui.drawRectFilled(p1, p2, hot and cfg.TEXT_COLOR or rgbm(0, 0, 0, 0.8), 4 * s)
+  ui.drawRect(p1, p2, cfg.TEXT_COLOR, 4 * s)
+  ui.pushDWriteFont(cfg.FONT)
+  local m = ui.measureDWriteText(text, 13 * s)
+  ui.dwriteDrawText(text, 13 * s, (p1 + p2 - m) / 2, rgbm(1, 1, 1, 1))
+  ui.popDWriteFont()
+end
+
 -- Mouse handling for moving / resizing. Called from inside the panel's window.
 local function handleMouse(size, screen, hovered)
   local s = live.scale
   local gripSize = 20 * s
   local gripP1 = vec2(size.x - gripSize, size.y - gripSize)
 
-  local overGrip = false
+  local overGrip, overHide = false, false
   if hovered and not dragging and not resizing then
     local okGrip, res = pcall(ui.rectHovered, gripP1, size)
     overGrip = okGrip and res or false
+    local btn = hideButtonSize()
+    local okHide, resHide = pcall(ui.rectHovered, vec2(size.x - btn.x, 0), vec2(size.x, btn.y))
+    overHide = okHide and resHide or false
+  end
+
+  -- checked first, so clicking HIDE never drags or resets the panel
+  if overHide then
+    if ui.mouseClicked(ui.MouseButton.Left) then hidden, hiddenFor = true, 0 end
+    return overGrip, overHide
   end
 
   if hovered and not dragging and not resizing then
@@ -362,7 +392,7 @@ local function handleMouse(size, screen, hovered)
   return overGrip
 end
 
-local function drawHoverOverlay(size, accent, overGrip)
+local function drawHoverOverlay(size, accent, overGrip, overHide)
   local s = live.scale
 
   -- outline
@@ -380,6 +410,28 @@ local function drawHoverOverlay(size, accent, overGrip)
   local x2, y2 = size.x - 4 * s, size.y - 4 * s
   ui.drawLine(vec2(x2 - g, y2), vec2(x2, y2 - g), c, 2)
   ui.drawLine(vec2(x2 - g * 0.5, y2), vec2(x2, y2 - g * 0.5), c, 2)
+
+  local btn = hideButtonSize()
+  drawHideButton('HIDE', vec2(size.x - btn.x, 0), vec2(size.x, btn.y), overHide)
+end
+
+-- While hidden: nothing on screen, except SHOW when the mouse is on the spot where
+-- HIDE was. Right after hiding, a short reminder tells the player where that is.
+local function drawHidden(pos, size)
+  local btn = hideButtonSize()
+  local hint = hiddenFor < HIDE_HINT_SECONDS
+  if hint then
+    ui.transparentWindow('gothicTimerHint', pos, vec2(size.x - btn.x, btn.y), true, false, function()
+      textFitted(nil, 'Timer hidden, hover here to show it', 13 * live.scale, btn.y / 2,
+        rgbm(0.9, 0.9, 0.9, 1), size.x - btn.x)
+    end)
+  end
+  ui.transparentWindow('gothicTimerShow', pos + vec2(size.x - btn.x, 0), btn, true, true, function()
+    local hovered = ui.windowHovered()
+    if hovered or hint then drawHideButton('SHOW', vec2(0, 0), btn, hovered) end
+    -- the short wait keeps a double-click on HIDE from bringing it straight back
+    if hovered and hiddenFor > 0.4 and ui.mouseClicked(ui.MouseButton.Left) then hidden = false end
+  end)
 end
 
 local function drawPanel()
@@ -392,6 +444,11 @@ local function drawPanel()
   live.posX = math.clamp(live.posX, halfFrac, 1 - halfFrac)
   live.posY = math.clamp(live.posY, 0, math.max(0, 1 - size.y / screen.y))
   local pos = vec2(screen.x * live.posX - size.x / 2, screen.y * live.posY)
+
+  if hidden then
+    drawHidden(pos, size)
+    return
+  end
 
   ui.transparentWindow('gothicTimerPanel', pos, size, true, true, function()
     ui.pushDWriteFont(cfg.FONT)
@@ -428,9 +485,9 @@ local function drawPanel()
 
     -- mouse: move / resize / reset
     local hovered = ui.windowHovered()
-    local overGrip = handleMouse(size, screen, hovered)
+    local overGrip, overHide = handleMouse(size, screen, hovered)
     if hovered or dragging or resizing then
-      drawHoverOverlay(size, accent, overGrip)
+      drawHoverOverlay(size, accent, overGrip, overHide)
     end
 
     ui.popDWriteFont()
@@ -449,6 +506,7 @@ end
 function script.update(dt)
   tick()
   if voteLeft > 0 then voteLeft = voteLeft - dt end
+  if hidden then hiddenFor = hiddenFor + dt end
 
   -- save a moment after the player stops scrolling to resize
   if saveTimer > 0 and not dragging and not resizing then
