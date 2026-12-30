@@ -5,7 +5,9 @@
 
 local VOTE_DURATION = 100 -- same as VotingDurationSeconds in plugin_voting_preset_cfg.yml
 local SERVER_NAME = "" -- line above the title. Empty uses the real server name, or type your own text here
-local MAX_ROWS = 8 -- rows on screen at once, two maps per row
+local SIZE = 0.8 -- size of the button and the list: 1 is bigger, 0.6 is small
+local TOP = 0.2 -- how far down the right side it sits: 0 is the top, 0.5 is halfway
+local MAX_ROWS = 12 -- maps on screen at once, longer lists scroll
 local SORT_BY_NAME = true -- A to Z, with "Stay on current track" first
 
 -- zip with the two fonts: Michroma (wide racing letters) and Barlow (small text)
@@ -170,27 +172,27 @@ local function clockText()
   return string.format("%d:%02d", math.floor(timeLeft / 60), math.floor(timeLeft % 60))
 end
 
--- the button at the top of the screen
+-- the button, against the right edge of the screen
 local function drawButton(screen)
-  local s = math.min(1, screen.x * 0.9 / 520)
-  local w, h = 520 * s, 100 * s
-  ui.transparentWindow("gt3VoteButton", vec2((screen.x - w) / 2, 30), vec2(w, h), true, true, function()
-    local clicked, k = area("openVote", 0, 0, w, 84 * s)
-    local lean, y, bh = 22 * s, 4 * s, 72 * s
-    slanted(6 * s, y + 5 * s, 482 * s, bh, lean, SHADE)
-    slanted(0, y, 340 * s, bh, lean, mix(config.PANEL_COLOR, ROW_HOVER, k))
-    slanted(340 * s, y, 142 * s, bh, lean, mix(config.ACCENT_COLOR, WHITE, k * 0.15))
-    chequers(0, y, 18 * s, 2, 4, lean)
+  local s = math.min(SIZE, screen.x * 0.9 / 400)
+  local w, h = 400 * s, 84 * s
+  local top = math.max(0, math.min(screen.y - h, screen.y * TOP))
+  ui.transparentWindow("gt3VoteButton", vec2(screen.x - w, top), vec2(w, h), true, true, function()
+    local clicked, k = area("openVote", 0, 0, w, h)
+    local lean, y, bh = 20 * s, 2 * s, 68 * s
+    slanted(0, y, 272 * s, bh, lean, mix(config.PANEL_COLOR, ROW_HOVER, k))
+    slanted(272 * s, y, 160 * s, bh, lean, mix(config.ACCENT_COLOR, WHITE, k * 0.15)) -- runs off the screen edge
+    chequers(0, y, 17 * s, 2, 4, lean)
 
     local pick = pickedName()
-    text(wide, "TRACK VOTE", 25 * s, 66 * s, y + 25 * s, 0, 270 * s, WHITE)
-    text(plain, pick and "Your pick: " .. pick or "Click to choose the next track", 17 * s,
-      60 * s, y + 54 * s, 0, 268 * s, mix(GREY, WHITE, k))
-    text(wide, clockText(), 28 * s, 421 * s, y + bh / 2, 0.5, 120 * s, WHITE)
+    text(wide, "TRACK VOTE", 21 * s, 62 * s, y + 23 * s, 0, 208 * s, WHITE)
+    text(plain, pick and "Your pick: " .. pick or "Click to choose", 17 * s,
+      56 * s, y + 50 * s, 0, 206 * s, mix(GREY, WHITE, k))
+    text(wide, clockText(), 25 * s, 342 * s, y + bh / 2, 0.5, 96 * s, WHITE)
 
     -- time left
-    slanted(0, y + bh + 4 * s, 482 * s, 5 * s, 1.5 * s, SHADE)
-    slanted(0, y + bh + 4 * s, 482 * s * math.max(0, timeLeft / VOTE_DURATION), 5 * s, 1.5 * s, config.ACCENT_COLOR)
+    slanted(0, y + bh + 4 * s, 410 * s, 5 * s, 1.5 * s, SHADE)
+    slanted(0, y + bh + 4 * s, 400 * s * math.max(0, timeLeft / VOTE_DURATION), 5 * s, 1.5 * s, config.ACCENT_COLOR)
     if clicked then open = true end
   end)
 end
@@ -200,77 +202,75 @@ local function drawTrack(o, x, y, w, h, s)
   local clicked, k = false, 0
   if not sent then clicked, k = area("vote" .. o.id, x, y, w, h) end
 
-  local lean = 12 * s
+  local lean = 10 * s
   slanted(x, y, w - lean, h, lean, picked and config.ACCENT_COLOR or mix(ROW, ROW_HOVER, k))
   slanted(x, y, (5 + 5 * k) * s, h, lean, picked and WHITE or config.ACCENT_COLOR)
-  text(wide, capitals(o.name), 18 * s, x + (28 + 6 * k) * s, y + h / 2, 0, w - (picked and 130 or 58) * s, WHITE)
-  if picked then text(plain, "YOUR PICK", 15 * s, x + w - 24 * s, y + h / 2, 1, 90 * s, WHITE) end
+  text(wide, capitals(o.name), 17 * s, x + (26 + 6 * k) * s, y + h / 2, 0, w - (picked and 122 or 50) * s, WHITE)
+  if picked then text(plain, "YOUR PICK", 15 * s, x + w - 20 * s, y + h / 2, 1, 80 * s, WHITE) end
   if clicked then voted = o.id end
 end
 
-local WIDTH, HEAD, FOOT, STEP = 980, 128, 70, 58
+local WIDTH, HEAD, FOOT, STEP = 470, 148, 58, 46
 
+-- the list, one column against the right edge, opening from where the button was
 local function drawList(screen)
-  local cols = #options > 5 and 2 or 1
-  local rows = math.ceil(#options / cols)
-  local shown = math.min(rows, MAX_ROWS)
-  local maxScroll = rows - shown
-  local fullW, fullH = cols == 2 and WIDTH or 700, HEAD + shown * STEP + FOOT
-  local s = math.min(1, screen.x * 0.95 / fullW, screen.y * 0.92 / fullH) -- smaller on small screens
-  local w, h = fullW * s, fullH * s
+  local shown = math.min(#options, MAX_ROWS)
+  local maxScroll = #options - shown
+  local fullH = HEAD + shown * STEP + FOOT
+  local s = math.min(SIZE, screen.x * 0.95 / WIDTH, screen.y * 0.94 / fullH) -- smaller on small screens
+  local w, h = WIDTH * s, fullH * s
+  local top = math.max(0, math.min(screen.y - h - 20 * s, screen.y * TOP))
 
-  ui.transparentWindow("gt3VoteList", vec2((screen.x - w) / 2, (screen.y - h) / 2), vec2(w, h), true, true, function()
+  ui.transparentWindow("gt3VoteList", vec2(screen.x - w, top), vec2(w, h), true, true, function()
     ui.drawRectFilled(vec2(0, 0), vec2(w, h), config.PANEL_COLOR)
-    ui.drawRectFilled(vec2(0, 0), vec2(w, 5 * s), config.ACCENT_COLOR)
+    ui.drawRectFilled(vec2(0, 0), vec2(5 * s, h), config.ACCENT_COLOR)
 
     -- header
-    chequers(28 * s, 34 * s, 16 * s, 2, 4, 18 * s)
+    chequers(24 * s, 24 * s, 14 * s, 2, 4, 16 * s)
     local name = serverName()
     if name ~= "" then
-      text(plain, name, 18 * s, 92 * s, 41 * s, 0, w - (cols == 2 and 500 or 290) * s, GREY)
-      text(wide, "NEXT TRACK", 34 * s, 90 * s, 77 * s, 0, 330 * s, WHITE)
+      text(plain, name, 17 * s, 80 * s, 31 * s, 0, 240 * s, GREY)
+      text(wide, "NEXT TRACK", 25 * s, 78 * s, 62 * s, 0, 240 * s, WHITE)
     else
-      text(wide, "NEXT TRACK", 34 * s, 90 * s, 66 * s, 0, 330 * s, WHITE)
+      text(wide, "NEXT TRACK", 25 * s, 78 * s, 52 * s, 0, 240 * s, WHITE)
     end
-    if cols == 2 then lights(w - 372 * s, 66 * s, 13 * s, 36 * s) end
-    slanted(w - 178 * s, 36 * s, 136 * s, 60 * s, 16 * s, config.ACCENT_COLOR)
-    text(wide, clockText(), 27 * s, w - 102 * s, 66 * s, 0.5, 116 * s, WHITE)
+    slanted(w - 134 * s, 26 * s, 150 * s, 52 * s, 14 * s, config.ACCENT_COLOR) -- runs off the screen edge
+    text(wide, clockText(), 24 * s, w - 62 * s, 52 * s, 0.5, 96 * s, WHITE)
+
+    lights(38 * s, 114 * s, 10 * s, 28 * s)
+    local note = "Pick a track"
+    if sent then note = "Vote sent"
+    elseif voted ~= nil then note = "Sends at 0:01, you can still change" end
+    text(plain, note, 17 * s, 180 * s, 114 * s, 0, w - 204 * s, voted ~= nil and WHITE or GREY)
 
     -- tracks
     if maxScroll > 0 and ui.windowHovered() then scroll = scroll - ui.mouseWheel() end
     scroll = math.max(0, math.min(maxScroll, scroll))
     local first = math.floor(scroll + 0.5)
-    local left, gap = 28 * s, 12 * s
-    local space = w - 2 * left - (maxScroll > 0 and 12 * s or 0) -- room for the scroll bar
-    local colW = (space - (cols - 1) * gap) / cols
-    local last = math.min(#options, (first + shown) * cols)
-    for i = first * cols + 1, last do
-      local row, col = math.floor((i - 1) / cols) - first, (i - 1) % cols
-      drawTrack(options[i], left + col * (colW + gap), (HEAD + row * STEP) * s, colW, (STEP - 10) * s, s)
+    local last = first + shown
+    local rowW = w - (maxScroll > 0 and 58 or 44) * s -- room for the scroll bar
+    for i = first + 1, last do
+      drawTrack(options[i], 24 * s, (HEAD + (i - first - 1) * STEP) * s, rowW, (STEP - 7) * s, s)
     end
     if maxScroll > 0 then
-      local top, height = HEAD * s, (shown * STEP - 10) * s
-      local barH = height * shown / rows
-      local barY = top + (height - barH) * first / maxScroll
-      ui.drawRectFilled(vec2(w - 24 * s, top), vec2(w - 19 * s, top + height), ROW)
-      ui.drawRectFilled(vec2(w - 24 * s, barY), vec2(w - 19 * s, barY + barH), config.ACCENT_COLOR)
+      local barTop, height = HEAD * s, (shown * STEP - 7) * s
+      local barH = height * shown / #options
+      local barY = barTop + (height - barH) * first / maxScroll
+      ui.drawRectFilled(vec2(w - 19 * s, barTop), vec2(w - 14 * s, barTop + height), ROW)
+      ui.drawRectFilled(vec2(w - 19 * s, barY), vec2(w - 14 * s, barY + barH), config.ACCENT_COLOR)
     end
 
     -- footer
-    local footY = (HEAD + shown * STEP + 28) * s
-    local note = "Pick a track"
-    if sent then note = "Vote sent"
-    elseif voted ~= nil then note = "Sends at 0:01, you can still change" end
-    text(plain, note, 18 * s, 30 * s, footY, 0, w * 0.4, voted ~= nil and WHITE or GREY)
+    local footY = (HEAD + shown * STEP + 24) * s
     if maxScroll > 0 then
-      local clicked, k = area("moreTracks", w - 440 * s, footY - 21 * s, 250 * s, 42 * s)
-      text(plain, string.format("Scroll or click for more   %d-%d of %d", first * cols + 1, last, #options),
-        17 * s, w - 315 * s, footY, 0.5, 245 * s, mix(GREY, WHITE, k))
+      local clicked, k = area("moreTracks", 24 * s, footY - 19 * s, 270 * s, 38 * s)
+      text(plain, string.format("Scroll or click for more   %d-%d of %d", first + 1, last, #options),
+        16 * s, 26 * s, footY, 0, 264 * s, mix(GREY, WHITE, k))
       if clicked then scroll = first >= maxScroll and 0 or math.min(maxScroll, first + shown) end
     end
-    local clicked, k = area("closeVote", w - 170 * s, footY - 21 * s, 142 * s, 42 * s)
-    slanted(w - 170 * s, footY - 21 * s, 130 * s, 42 * s, 12 * s, mix(ROW, ROW_HOVER, k))
-    text(wide, "CLOSE", 16 * s, w - 99 * s, footY, 0.5, 100 * s, WHITE)
+    local clicked, k = area("closeVote", w - 142 * s, footY - 19 * s, 122 * s, 38 * s)
+    slanted(w - 142 * s, footY - 19 * s, 112 * s, 38 * s, 10 * s, mix(ROW, ROW_HOVER, k))
+    text(wide, "CLOSE", 15 * s, w - 81 * s, footY, 0.5, 90 * s, WHITE)
     if clicked then open = false end
   end)
 end
