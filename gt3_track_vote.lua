@@ -3,11 +3,11 @@
 -- You can change your pick until then. Long lists scroll with the mouse wheel.
 -- The number of maps is set on the server: VoteChoices in plugin_voting_preset_cfg.yml
 
-local VOTE_DURATION = 100 -- same as VotingDurationSeconds in plugin_voting_preset_cfg.yml
+local VOTE_DURATION = 300 -- same as VotingDurationSeconds in plugin_voting_preset_cfg.yml
 local SERVER_NAME = "" -- line above the title. Empty uses the real server name, or type your own text here
 local SIZE = 0.8 -- size of the button and the list: 1 is bigger, 0.6 is small
-local TOP = 0.2 -- how far down the right side it sits: 0 is the top, 0.5 is halfway
-local MAX_ROWS = 12 -- maps on screen at once, longer lists scroll
+local TOP = 0.2 -- how far down the right side the button sits: 0 is the top, 0.5 is halfway
+local MAX_ROWS = 8 -- rows on screen at once, two maps next to each other. Longer lists scroll
 local SORT_BY_NAME = true -- A to Z, with "Stay on current track" first
 
 -- zip with the two fonts: Michroma (wide racing letters) and Barlow (small text)
@@ -210,32 +210,34 @@ local function drawTrack(o, x, y, w, h, s)
   if clicked then voted = o.id end
 end
 
-local WIDTH, HEAD, FOOT, STEP = 470, 148, 58, 46
+local HEAD, FOOT, STEP = 148, 58, 46
 
--- the list, one column against the right edge, opening from where the button was
+-- the list in the middle of the screen: two columns, or one with 5 maps or fewer
 local function drawList(screen)
-  local shown = math.min(#options, MAX_ROWS)
-  local maxScroll = #options - shown
+  local cols = #options > 5 and 2 or 1
+  local rows = math.ceil(#options / cols)
+  local shown = math.min(rows, MAX_ROWS)
+  local maxScroll = rows - shown
+  local fullW = cols == 2 and 860 or 470
   local fullH = HEAD + shown * STEP + FOOT
-  local s = math.min(SIZE, screen.x * 0.95 / WIDTH, screen.y * 0.94 / fullH) -- smaller on small screens
-  local w, h = WIDTH * s, fullH * s
-  local top = math.max(0, math.min(screen.y - h - 20 * s, screen.y * TOP))
+  local s = math.min(SIZE, screen.x * 0.95 / fullW, screen.y * 0.94 / fullH) -- smaller on small screens
+  local w, h = fullW * s, fullH * s
 
-  ui.transparentWindow("gt3VoteList", vec2(screen.x - w, top), vec2(w, h), true, true, function()
+  ui.transparentWindow("gt3VoteList", vec2((screen.x - w) / 2, (screen.y - h) / 2), vec2(w, h), true, true, function()
     ui.drawRectFilled(vec2(0, 0), vec2(w, h), config.PANEL_COLOR)
-    ui.drawRectFilled(vec2(0, 0), vec2(5 * s, h), config.ACCENT_COLOR)
+    ui.drawRectFilled(vec2(0, 0), vec2(w, 5 * s), config.ACCENT_COLOR)
 
     -- header
     chequers(24 * s, 24 * s, 14 * s, 2, 4, 16 * s)
     local name = serverName()
     if name ~= "" then
-      text(plain, name, 17 * s, 80 * s, 31 * s, 0, 240 * s, GREY)
-      text(wide, "NEXT TRACK", 25 * s, 78 * s, 62 * s, 0, 240 * s, WHITE)
+      text(plain, name, 17 * s, 80 * s, 31 * s, 0, w - 240 * s, GREY)
+      text(wide, "NEXT TRACK", 25 * s, 78 * s, 62 * s, 0, w - 240 * s, WHITE)
     else
-      text(wide, "NEXT TRACK", 25 * s, 78 * s, 52 * s, 0, 240 * s, WHITE)
+      text(wide, "NEXT TRACK", 25 * s, 78 * s, 52 * s, 0, w - 240 * s, WHITE)
     end
-    slanted(w - 134 * s, 26 * s, 150 * s, 52 * s, 14 * s, config.ACCENT_COLOR) -- runs off the screen edge
-    text(wide, clockText(), 24 * s, w - 62 * s, 52 * s, 0.5, 96 * s, WHITE)
+    slanted(w - 144 * s, 26 * s, 110 * s, 52 * s, 14 * s, config.ACCENT_COLOR)
+    text(wide, clockText(), 24 * s, w - 82 * s, 52 * s, 0.5, 84 * s, WHITE)
 
     lights(38 * s, 114 * s, 10 * s, 28 * s)
     local note = "Pick a track"
@@ -247,14 +249,16 @@ local function drawList(screen)
     if maxScroll > 0 and ui.windowHovered() then scroll = scroll - ui.mouseWheel() end
     scroll = math.max(0, math.min(maxScroll, scroll))
     local first = math.floor(scroll + 0.5)
-    local last = first + shown
-    local rowW = w - (maxScroll > 0 and 58 or 44) * s -- room for the scroll bar
-    for i = first + 1, last do
-      drawTrack(options[i], 24 * s, (HEAD + (i - first - 1) * STEP) * s, rowW, (STEP - 7) * s, s)
+    local last = math.min(#options, (first + shown) * cols)
+    local gap = 10 * s
+    local colW = (w - (maxScroll > 0 and 58 or 44) * s - (cols - 1) * gap) / cols -- room for the scroll bar
+    for i = first * cols + 1, last do
+      local row, col = math.floor((i - 1) / cols) - first, (i - 1) % cols
+      drawTrack(options[i], 24 * s + col * (colW + gap), (HEAD + row * STEP) * s, colW, (STEP - 7) * s, s)
     end
     if maxScroll > 0 then
       local barTop, height = HEAD * s, (shown * STEP - 7) * s
-      local barH = height * shown / #options
+      local barH = height * shown / rows
       local barY = barTop + (height - barH) * first / maxScroll
       ui.drawRectFilled(vec2(w - 19 * s, barTop), vec2(w - 14 * s, barTop + height), ROW)
       ui.drawRectFilled(vec2(w - 19 * s, barY), vec2(w - 14 * s, barY + barH), config.ACCENT_COLOR)
@@ -264,7 +268,7 @@ local function drawList(screen)
     local footY = (HEAD + shown * STEP + 24) * s
     if maxScroll > 0 then
       local clicked, k = area("moreTracks", 24 * s, footY - 19 * s, 270 * s, 38 * s)
-      text(plain, string.format("Scroll or click for more   %d-%d of %d", first + 1, last, #options),
+      text(plain, string.format("Scroll or click for more   %d-%d of %d", first * cols + 1, last, #options),
         16 * s, 26 * s, footY, 0, 264 * s, mix(GREY, WHITE, k))
       if clicked then scroll = first >= maxScroll and 0 or math.min(maxScroll, first + shown) end
     end
