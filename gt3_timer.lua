@@ -29,7 +29,7 @@ local CONFIG = ac.configValues({
   -- Look
   posX            = 0.98,   -- default position, as a fraction of the free screen space (0 = left, 1 = right)
   posY            = 0.04,   -- (0 = top, 1 = bottom)
-  scale           = 1,      -- default size
+  scale           = 0.8,    -- default size: 1 is bigger, 0.6 is small
   accentColor     = rgbm(0.84, 0, 0.11, 1),        -- racing red
   panelColor      = rgbm(0.045, 0.05, 0.06, 0.94), -- dark background
   fontZip         = 'https://raw.githubusercontent.com/assettotooking/DriftDelinquents/main/gt3_vote_assets.zip',
